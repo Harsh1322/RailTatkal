@@ -1,0 +1,9 @@
+{
+  "name": "rail-tatkal",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "for f in *.gs; do node --check --input-type=commonjs < \"$f\" || exit 1; done",
+    "push": "clasp push"
+  }
+}

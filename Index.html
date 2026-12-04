@@ -1,0 +1,172 @@
+<!doctype html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { --blue:#123b70; --orange:#e87325; --border:#d5d9e0; --bg:#f4f6f9; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:#182230; }
+    header { background:var(--blue); color:white; padding:16px 24px; }
+    main { max-width:860px; margin:24px auto; padding:0 16px 32px; }
+    .card { background:white; border-radius:10px; padding:20px; margin-bottom:16px; box-shadow:0 2px 12px rgba(0,0,0,.07); }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    label { display:block; font-size:13px; font-weight:bold; margin-bottom:5px; }
+    input,select { width:100%; border:1px solid var(--border); border-radius:6px; padding:10px; }
+    button { border:0; border-radius:6px; padding:11px 16px; background:var(--orange); color:white; font-weight:bold; cursor:pointer; }
+    button.secondary { background:var(--blue); }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .passenger { border:1px solid var(--border); border-radius:8px; padding:12px; margin:12px 0; }
+    .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .error { color:#b42318; } .success { color:#08783e; }
+    #trainOptions { margin-top:8px; }
+    @media(max-width:620px){ .grid { grid-template-columns:1fr; } }
+  </style>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+  <header><strong>Tatkal Booking Scheduler</strong></header>
+  <main>
+    <section class="card">
+      <h2>Journey</h2>
+      <div class="grid">
+        <div><label>Journey date</label><input id="journeyDate" type="date"></div>
+        <div><label>Slot</label><select id="slot" onchange="updateClasses()"><option value="10:00">10:00 AM - AC</option><option value="11:00">11:00 AM - Sleeper</option></select></div>
+        <div><label>From station code</label><input id="from" maxlength="5" placeholder="NDLS"></div>
+        <div><label>To station code</label><input id="to" maxlength="5" placeholder="BCT"></div>
+      </div>
+      <div class="actions" style="margin-top:12px"><button class="secondary" type="button" onclick="searchTrains()">Find trains</button></div>
+      <div id="trainOptions"></div>
+    </section>
+
+    <section class="card">
+      <h2>Booking details</h2>
+      <div class="grid">
+        <div><label>Train</label><select id="trainNumber"><option value="">Select a train</option></select></div>
+        <div><label>Class</label><select id="travelClass"><option value="1A">1AC</option><option value="2A">2AC</option><option value="3A">3AC</option><option value="3E">3E</option></select></div>
+        <div><label>Phone</label><input id="phone" inputmode="tel" placeholder="10-digit mobile number"></div>
+        <div><label>Email</label><input id="email" type="email"></div>
+      </div>
+      <label style="margin-top:12px"><input id="acceptWlRac" type="checkbox" style="width:auto"> Accept WL/RAC booking</label>
+      <h3>Passengers</h3>
+      <div id="passengers"></div>
+      <div class="actions">
+        <button type="button" class="secondary" onclick="addPassenger()">Add passenger</button>
+        <button id="submitBtn" type="button" onclick="submitBooking()">Pay service fee</button>
+      </div>
+      <p id="message"></p>
+    </section>
+
+    <section class="card">
+      <h2>Check booking</h2>
+      <div class="actions"><input id="bookingId" placeholder="TTK-..." style="max-width:280px"><button type="button" class="secondary" onclick="checkStatus()">Check status</button></div>
+      <pre id="status"></pre>
+    </section>
+  </main>
+
+  <script>
+    let config = null;
+    function setMessage(text, isError) {
+      const el = document.getElementById('message');
+      el.textContent = text;
+      el.className = isError ? 'error' : 'success';
+    }
+    function addPassenger() {
+      const container = document.getElementById('passengers');
+      if (container.children.length >= 4) return;
+      const index = container.children.length;
+      const row = document.createElement('div');
+      row.className = 'passenger';
+      row.innerHTML = '<div class="grid"><div><label>Name</label><input class="passenger-name" maxlength="80"></div><div><label>Age</label><input class="passenger-age" type="number" min="1" max="120"></div></div><label style="margin-top:8px">Gender</label><select class="passenger-gender"><option value="M">Male</option><option value="F">Female</option><option value="T">Third gender / Other</option></select>';
+      container.appendChild(row);
+    }
+    function updateClasses() {
+      const slot = document.getElementById('slot').value;
+      const options = slot === '10:00'
+        ? [['1A','1AC'],['2A','2AC'],['3A','3AC'],['3E','3E']]
+        : [['SL','Sleeper']];
+      document.getElementById('travelClass').innerHTML = options.map(x => '<option value="'+x[0]+'">'+x[1]+'</option>').join('');
+    }
+    function searchTrains() {
+      setMessage('Searching trains...', false);
+      google.script.run.withSuccessHandler(list => {
+        const select = document.getElementById('trainNumber');
+        select.innerHTML = '<option value="">Select a train</option>' +
+          list.map(t => '<option value="'+String(t.number)+'">'+String(t.number)+' - '+String(t.name||'')+'</option>').join('');
+        setMessage(list.length ? 'Select a train from the list.' : 'No matching train found.', list.length === 0);
+      }).withFailureHandler(error => setMessage(error.message || String(error), true))
+        .searchTrains(document.getElementById('from').value, document.getElementById('to').value);
+    }
+    function submitBooking() {
+      const passengers = Array.from(document.querySelectorAll('.passenger')).map(row => ({
+        name: row.querySelector('.passenger-name').value,
+        age: row.querySelector('.passenger-age').value,
+        gender: row.querySelector('.passenger-gender').value
+      }));
+      const input = {
+        journeyDate: document.getElementById('journeyDate').value,
+        slot: document.getElementById('slot').value,
+        from: document.getElementById('from').value,
+        to: document.getElementById('to').value,
+        trainNumber: document.getElementById('trainNumber').value,
+        travelClass: document.getElementById('travelClass').value,
+        passengers: passengers,
+        acceptWlRac: document.getElementById('acceptWlRac').checked,
+        phone: document.getElementById('phone').value,
+        email: document.getElementById('email').value
+      };
+      document.getElementById('submitBtn').disabled = true;
+      setMessage('Creating booking hold...', false);
+      google.script.run.withSuccessHandler(openCheckout).withFailureHandler(error => {
+        document.getElementById('submitBtn').disabled = false;
+        setMessage(error.message || String(error), true);
+      }).createBooking(input);
+    }
+    function openCheckout(order) {
+      document.getElementById('bookingId').value = order.bookingId;
+      if (!config || !config.razorpayKeyId) {
+        setMessage('Booking hold created, but Razorpay is not configured: ' + order.bookingId, true);
+        document.getElementById('submitBtn').disabled = false;
+        return;
+      }
+      const options = {
+        key: config.razorpayKeyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Tatkal Booking Scheduler',
+        description: 'Refundable service fee',
+        order_id: order.orderId,
+        prefill: { contact: document.getElementById('phone').value, email: document.getElementById('email').value },
+        handler: function(response) {
+          google.script.run.withSuccessHandler(status => {
+            document.getElementById('submitBtn').disabled = false;
+            setMessage('Payment recorded. Booking: ' + status.bookingId, false);
+            document.getElementById('status').textContent = JSON.stringify(status, null, 2);
+          }).withFailureHandler(error => {
+            document.getElementById('submitBtn').disabled = false;
+            setMessage(error.message || String(error), true);
+          }).verifyCheckout({
+            bookingId: order.bookingId,
+            razorpayOrderId: response.razorpay_order_id,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpaySignature: response.razorpay_signature
+          });
+        },
+        modal: { ondismiss: function() {
+          document.getElementById('submitBtn').disabled = false;
+          setMessage('Payment not completed. Your hold expires automatically.', true);
+        } }
+      };
+      new Razorpay(options).open();
+    }
+    function checkStatus() {
+      google.script.run.withSuccessHandler(status => {
+        document.getElementById('status').textContent = JSON.stringify(status, null, 2);
+      }).withFailureHandler(error => setMessage(error.message || String(error), true))
+        .getBookingStatus(document.getElementById('bookingId').value);
+    }
+    google.script.run.withSuccessHandler(value => config = value).getConfig();
+    addPassenger();
+  </script>
+</body>
+</html>

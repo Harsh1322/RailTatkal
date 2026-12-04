@@ -65,4 +65,4 @@ Service fee on each completed booking. Ticket cost is a pass-through.
 - Decide on agent registration based on results
 
 ## Open decisions
-See `docs/open-questions.md`.
+See `open-questions.md`.

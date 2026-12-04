@@ -30,7 +30,7 @@ src/
   index.html  status.html  admin.html  styles.html  client.html
 appsscript.json
 tests/
-docs/
+*.md
 ```
 
 ## Script Properties (never commit)

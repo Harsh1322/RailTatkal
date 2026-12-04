@@ -1,0 +1,8 @@
+node_modules/**
+tests/**
+docs/**
+README.md
+*.md
+package.json
+**/*.test.js
+.git/**
